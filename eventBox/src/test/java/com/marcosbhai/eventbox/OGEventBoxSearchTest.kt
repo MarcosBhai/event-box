@@ -1,11 +1,13 @@
 package com.marcosbhai.eventbox
 
+import com.marcosbhai.eventbox.data.OGEventBoxScreenTracker
 import com.marcosbhai.eventbox.filter.OGEventBoxExport
 import com.marcosbhai.eventbox.filter.OGEventBoxQuery
 import com.marcosbhai.eventbox.model.OGEventBoxDebugEvent
 import com.marcosbhai.eventbox.viewmodel.OGEventBoxViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -112,10 +114,7 @@ class OGEventBoxSearchTest {
         assertTrue(json.contains("\"s\": \"a\\nb\""))
         assertTrue(json.contains("\"nil\": null"))
         assertTrue(json.contains("\"warnings\": [\"w1\"]"))
-        assertEquals("[]", OGEventBoxExport.logJson(emptyList()))
-        val log = OGEventBoxExport.logJson(listOf(login, noParams))
-        assertTrue(log.startsWith("[\n") && log.endsWith("\n]"))
-        assertTrue(log.contains("\"params\": {}"))
+        assertTrue(OGEventBoxExport.eventJson(noParams).contains("\"params\": {}"))
     }
 
     @Test
@@ -140,6 +139,74 @@ class OGEventBoxSearchTest {
         vm.resetSessionState()
         assertEquals("", vm.query)
         assertFalse(vm.isSearchOpen)
+    }
+
+    @Test
+    fun screenLifecycleNamesAreRecognised() {
+        fun isLifecycle(name: String) = OGEventBoxQuery.isScreenLifecycle(OGEventBoxDebugEvent(1, 0L, name))
+
+        listOf(
+            "onResume", "onPause", "onBack", "onStop", "onDestroy", "OnDestroy", "onBackPressed",
+            "home_onResume", "HomeActivityOnPause", "main_on_stop", "ON_DESTROY", "Home onBack",
+        ).forEach { assertTrue(it, isLifecycle(it)) }
+
+        listOf(
+            "buttonBack", "button_pause", "session_stop", "onboarding_start", "onCreate", "resume_upload",
+        ).forEach { assertFalse(it, isLifecycle(it)) }
+    }
+
+    @Test
+    fun lifecycleFilterHidesAndRestoresEvents() {
+        val vm = OGEventBoxViewModel()
+        val events = listOf(login, OGEventBoxDebugEvent(2, 0L, "home_onResume"), noParams)
+        assertEquals(3, vm.visibleEvents(events).size)
+
+        vm.toggleLifecycleFilter()
+        assertEquals(listOf(login, noParams), vm.visibleEvents(events))
+        vm.setQuery("login")
+        assertEquals(listOf(login), vm.visibleEvents(events))
+        vm.clearEvents()
+        assertTrue(vm.isLifecycleHidden)
+
+        vm.toggleLifecycleFilter()
+        assertEquals(3, vm.visibleEvents(events).size)
+
+        vm.toggleLifecycleFilter()
+        vm.resetSessionState()
+        assertFalse(vm.isLifecycleHidden)
+    }
+
+    @Test
+    fun screenNameFollowsTheFrontScreen() {
+        val tracker = OGEventBoxScreenTracker
+        tracker.reset()
+        assertNull(tracker.currentScreen)
+        tracker.setScreenName("Splash")
+        assertEquals("Splash", tracker.currentScreen)
+
+        val main = Any()
+        val details = Any()
+        tracker.onScreenShown(main, "MainActivity")
+        assertEquals("MainActivity", tracker.currentScreen)
+        tracker.setScreenName("Cart")
+        assertEquals("Cart", tracker.currentScreen)
+
+        tracker.onScreenShown(details, "DetailsActivity")
+        assertEquals("DetailsActivity", tracker.currentScreen)
+        // Going back restores the custom name; onStart and onResume repeating must not drop it.
+        tracker.onScreenShown(main, "MainActivity")
+        tracker.onScreenShown(main, "MainActivity")
+        assertEquals("Cart", tracker.currentScreen)
+
+        tracker.setScreenName(null)
+        assertEquals("MainActivity", tracker.currentScreen)
+        tracker.reset()
+    }
+
+    @Test
+    fun exportIncludesScreen() {
+        assertTrue(OGEventBoxExport.eventJson(login.copy(screen = "Home")).contains("\"screen\": \"Home\""))
+        assertFalse(OGEventBoxExport.eventJson(noParams).contains("\"screen\""))
     }
 
     @Test

@@ -6,7 +6,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Turns log entries into JSON for the clipboard and for "Share log".
+ * Turns log entries into JSON for the clipboard.
  *
  * Hand-written instead of using `org.json`, so it also runs in plain JVM unit tests and never
  * throws on odd parameter values.
@@ -21,6 +21,7 @@ internal object OGEventBoxExport {
         sb.append(inner).append("\"time\": ").append(quote(isoTime(event.timestampMillis))).append(",\n")
         sb.append(inner).append("\"name\": ").append(quote(event.name)).append(",\n")
         event.source?.let { sb.append(inner).append("\"source\": ").append(quote(it)).append(",\n") }
+        event.screen?.let { sb.append(inner).append("\"screen\": ").append(quote(it)).append(",\n") }
         if (event.isRepeated) sb.append(inner).append("\"repeat_count\": ").append(event.repeatCount).append(",\n")
         sb.append(inner).append("\"params\": ")
         val params = event.params
@@ -41,13 +42,6 @@ internal object OGEventBoxExport {
         sb.append("]\n")
         sb.append(indent).append('}')
         return sb.toString()
-    }
-
-    fun logJson(events: List<OGEventBoxDebugEvent>): String {
-        if (events.isEmpty()) return "[]"
-        return events.joinToString(separator = ",\n", prefix = "[\n", postfix = "\n]") {
-            "  " + eventJson(it, indent = "  ")
-        }
     }
 
     private fun value(value: Any?): String = when (value) {

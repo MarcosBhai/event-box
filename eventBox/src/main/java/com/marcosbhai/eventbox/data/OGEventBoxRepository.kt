@@ -185,9 +185,11 @@ internal object OGEventBoxRepository {
             val now = System.currentTimeMillis()
             val current = _events.value
             val last = current.lastOrNull()
+            val screen = OGEventBoxScreenTracker.currentScreen
             if (detectDuplicates && last != null &&
                 now - lastAppendAt <= duplicateWindowMs &&
-                last.name == name && last.source == source && sameParams(last.params, params)
+                last.name == name && last.source == source && last.screen == screen &&
+                sameParams(last.params, params)
             ) {
                 // Same event again straight away: a double-fire. Count it on the existing row.
                 lastAppendAt = now
@@ -205,6 +207,7 @@ internal object OGEventBoxRepository {
                 params = params,
                 warnings = warnings,
                 source = source,
+                screen = screen,
             )
             val appended = current + event
             val overflow = appended.size - maxEvents

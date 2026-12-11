@@ -45,8 +45,10 @@ parameters) are often found only after release.
   the exact reason on tap.
 - **Search**: type `login`, `screen:home`, `firebase`, `is:warning` or `!user_property`.
   Matches are highlighted.
-- **Copy and share**: long-press a row to copy it as JSON, or share the visible log. Long
-  sessions are shared as a `.json` file.
+- **Screen names**: a divider shows which screen fired the events below it.
+- **Lifecycle filter**: one tap hides `onResume`, `onPause`, `onBack`, `onStop` and `onDestroy`
+  events; tap again to show them.
+- **Copy**: long-press a row to copy it as JSON.
 - **Undo**: Clear shows a `Cleared N events · UNDO` pill for 4 seconds, so a slip never loses
   the log.
 - **Fast list**: a RecyclerView that only redraws the rows that changed. The log size can be set
@@ -292,6 +294,19 @@ OGEventBoxLog.setPanelResizingEnabled(false)
 OGEventBoxLog.setPanelResizingEnabled(false);
 ```
 
+## Screen names
+
+Events are grouped under the name of the Activity that was in front. If one Activity shows many
+screens (Fragments, Compose), name them when they change:
+
+```kotlin
+OGEventBoxLog.setScreenName("Cart")
+OGEventBoxLog.setScreenName(null) // back to the Activity's name
+```
+
+The name belongs to the current Activity, so call it after `super.onCreate`. If your build is
+obfuscated by R8, Activity names are shortened too; `setScreenName` keeps them readable.
+
 ## Using the box
 
 - **Bubble**: tap to open the panel, drag to move it. It snaps to the left or right edge and fades
@@ -317,14 +332,16 @@ OGEventBoxLog.setPanelResizingEnabled(false);
       (fired back to back). Combine them: `is:warning !purchase`.
     - **Pause**: freeze the list while events keep recording (`▶ Resume (+N)`). Closing search
       keeps it paused; Clear resumes it.
-    - **Share**: share the visible events (after any search) as JSON.
+    - **Filter**: hide screen lifecycle events, i.e. names containing `onResume`, `onPause`,
+      `onBack`, `onStop` or `onDestroy` (green while hidden). Tap again to show them. Hidden
+      events are still recorded.
     - **Rows**: tap to see parameters and warnings, long-press to copy the event as JSON.
       `↓ N new` appears when you have scrolled up and new events arrive.
 - **Close**: drag the box toward the bottom of the screen and drop it on the close target to end
   the session.
 
-The header reads `[Logo] [Count] … [Clock] [Search] [Pause] [Share] [Pin] [Clear]`, mirrored when
-the bubble is on the right edge.
+The header reads `[Logo] [Count] … [Clock] [Search] [Pause] [Filter] [Pin] [Clear]`, mirrored when
+the bubble is on the right edge. On narrow screens the buttons scroll sideways.
 
 The panel height and transparency you pick are remembered on the device, across app restarts and
 debug-mode sessions. A transparency picked by long-press overrides `setPanelAlpha(...)`.

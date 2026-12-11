@@ -49,6 +49,7 @@ eventBox/
         OGEventBoxUiState.kt    presentation state for MVVM
       data/
         OGEventBoxRepository.kt in-memory events, session state, expiry timer
+        OGEventBoxScreenTracker.kt  name of the screen in front, stamped on each event
         OGEventBoxStore.kt      SharedPreferences persistence (expiry, bubble position,
                                 panel height and opacity, one-time hint flags)
       validator/
@@ -165,9 +166,10 @@ Activity changes: `isCollapsed`, `isPinned`, `anchorX/anchorY`, `lastSeenIndex` 
     entries, and shows an undo pill for 4 s. Undo calls `restore()`: entries logged in the meantime
     are kept and renumbered after the restored ones. The Firebase validator is reset only by
     `commitClear()`, when the offer ends (timeout, a second Clear, collapse or detach).
-13. **Search.** `OGEventBoxQuery` is the only filter: text terms, `key:value`, `!` and the
-    `is:warning` / `is:user_property` / `is:event` / `is:repeated` keywords. Pause and Share sit
-    in the header; pausing is independent of the search bar, and Clear resumes.
+13. **Search and filter.** `OGEventBoxQuery` handles text terms, `key:value`, `!` and the
+    `is:warning` / `is:user_property` / `is:event` / `is:repeated` keywords, plus
+    `isScreenLifecycle` for the header's filter button. Pause and Filter sit in the header; both
+    are independent of the search bar, and Clear resumes a paused list.
 
 Constants live in the companion object (auto-shrink 6 s, highlight 2.5 s, idle alpha 0.55,
 animation durations, close-target radii).

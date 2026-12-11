@@ -2,6 +2,23 @@
 
 All notable changes to Event Box. Install snippets are in the [README](README.md).
 
+## Unreleased
+
+### Added
+- **Screen names on events.** The list shows a divider with the screen name wherever the screen
+  changes. The name is the Activity's class name; single-Activity apps can set it with
+  `OGEventBoxLog.setScreenName("Cart")`. It is also in the copied JSON, and available as
+  `OGEventBoxDebugEvent.screen`.
+- **Filter button in the header** hides screen lifecycle events (names containing `onResume`,
+  `onPause`, `onBack`, `onStop` or `onDestroy`). It is green while they are hidden; tap again to
+  show them. Hidden events are still recorded.
+- **Scrollable header buttons.** On narrow screens the buttons scroll sideways instead of being
+  cut off; the logo and count stay in place.
+
+### Removed
+- **Share button** and the JSON file export behind it, including the library's `FileProvider`.
+  Long-pressing a row still copies it as JSON.
+
 ## 1.0.8
 
 ### Added

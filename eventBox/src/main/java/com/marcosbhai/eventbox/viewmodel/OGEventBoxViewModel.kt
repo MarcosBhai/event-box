@@ -34,6 +34,10 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
     private var _isSearchOpen: Boolean = false
     val isSearchOpen: Boolean get() = _isSearchOpen
 
+    private var _isLifecycleHidden: Boolean = false
+    /** True while the filter button is on and screen lifecycle events are hidden. */
+    val isLifecycleHidden: Boolean get() = _isLifecycleHidden
+
     private var pausedSnapshot: List<OGEventBoxDebugEvent>? = null
     /** True while the list is frozen; the repository keeps recording underneath. */
     val isPaused: Boolean get() = pausedSnapshot != null
@@ -61,6 +65,7 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
         customPanelHeight = null
         resetSearch()
         pausedSnapshot = null
+        _isLifecycleHidden = false
         updateUiState()
     }
 
@@ -130,6 +135,11 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
         updateUiState()
     }
 
+    fun toggleLifecycleFilter() {
+        _isLifecycleHidden = !_isLifecycleHidden
+        updateUiState()
+    }
+
     /** Freezes the list on what is shown now. New events keep being recorded. */
     fun pause() {
         if (pausedSnapshot != null) return
@@ -159,10 +169,12 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
 
     /**
      * What the list shows: the paused snapshot (or the live [events]) narrowed by the search
-     * query. The unread badge never uses this.
+     * query and the lifecycle filter. The unread badge never uses this.
      */
-    fun visibleEvents(events: List<OGEventBoxDebugEvent>): List<OGEventBoxDebugEvent> =
-        OGEventBoxQuery.apply(pausedSnapshot ?: events, _query)
+    fun visibleEvents(events: List<OGEventBoxDebugEvent>): List<OGEventBoxDebugEvent> {
+        val matched = OGEventBoxQuery.apply(pausedSnapshot ?: events, _query)
+        return if (_isLifecycleHidden) matched.filterNot(OGEventBoxQuery::isScreenLifecycle) else matched
+    }
 
     fun closeTargetDropped() {
         repository.disable()

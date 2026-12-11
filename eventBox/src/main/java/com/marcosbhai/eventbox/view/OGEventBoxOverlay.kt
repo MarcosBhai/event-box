@@ -15,6 +15,7 @@ import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.FrameLayout
 import com.marcosbhai.eventbox.data.OGEventBoxRepository
+import com.marcosbhai.eventbox.data.OGEventBoxScreenTracker
 import com.marcosbhai.eventbox.model.OGEventBoxBackgroundMode
 import com.marcosbhai.eventbox.viewmodel.OGEventBoxViewModel
 
@@ -224,6 +225,7 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
+        trackScreen(activity)
         currentActivity = activity
         sync()
     }
@@ -237,8 +239,9 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
         if (OGEventBoxRepository.isActive) sync() else detach()
     }
 
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = trackScreen(activity)
     override fun onActivityStarted(activity: Activity) {
+        trackScreen(activity)
         startedCount++
     }
 
@@ -258,6 +261,12 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
             currentActivity = null
             if (OGEventBoxRepository.isActive) sync() else detach()
         }
+    }
+
+    /** Tracked from onCreate on, so events logged while a screen is being set up carry its name. */
+    private fun trackScreen(activity: Activity) {
+        val name = activity.javaClass.simpleName.ifEmpty { activity.javaClass.name.substringAfterLast('.') }
+        OGEventBoxScreenTracker.onScreenShown(activity, name)
     }
 
     private const val RAISE_DELAY_MS = 150L

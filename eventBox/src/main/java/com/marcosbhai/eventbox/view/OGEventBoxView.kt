@@ -7,7 +7,6 @@ import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.os.Build
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -35,6 +34,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -60,8 +60,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -82,7 +80,8 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
     private val header: LinearLayout
     private val headerIcon: ImageView
     private val countView: TextView
-    private val headerSpacer: View
+    private val actionsScroll: HorizontalScrollView
+    private val actions: LinearLayout
     private val clearButton: ImageButton
     private val pinButton: ImageButton
     private val deltaButton: ImageButton
@@ -105,7 +104,7 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
     private val searchBar: View
     private val searchInput: EditText
     private val searchClearButton: ImageButton
-    private val shareButton: ImageButton
+    private val filterButton: ImageButton
 
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val headerButtonHeight = resources.getDimensionPixelSize(R.dimen.og_event_box_header_button_height)
@@ -193,7 +192,8 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         header = findViewById(R.id.og_event_box_header)
         headerIcon = findViewById(R.id.og_event_box_header_icon)
         countView = findViewById(R.id.og_event_box_count)
-        headerSpacer = findViewById(R.id.og_event_box_spacer)
+        actionsScroll = findViewById(R.id.og_event_box_actions_scroll)
+        actions = findViewById(R.id.og_event_box_actions)
         clearButton = findViewById(R.id.og_event_box_clear)
         pinButton = findViewById(R.id.og_event_box_pin)
         deltaButton = findViewById(R.id.og_event_box_delta)
@@ -257,10 +257,11 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         searchBar = findViewById(R.id.og_event_box_search_bar)
         searchInput = findViewById(R.id.og_event_box_search_input)
         searchClearButton = findViewById(R.id.og_event_box_search_clear)
-        shareButton = findViewById(R.id.og_event_box_share)
+        filterButton = findViewById(R.id.og_event_box_filter)
 
         clearButton.setOnClickListener { clearWithUndo() }
         setUpDeltaButton()
+        setUpFilterButton()
         setUpSearch()
         resizeHandle.setOnTouchListener(ResizeTouchListener())
         // TalkBack users cannot drag the handle, so expose the reset as its click action.
@@ -302,7 +303,14 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
             updatePinButton()
             scheduleAutoShrink()
         }
-        header.setOnTouchListener(DragTouchListener(fromBubble = false))
+        val headerDrag = DragTouchListener(fromBubble = false)
+        header.setOnTouchListener(headerDrag)
+        // The scroll view would swallow drags on its empty space. While every button fits there
+        // is nothing to scroll, so those drags move the panel like the rest of the header.
+        actionsScroll.setOnTouchListener { _, event ->
+            val scrollable = actionsScroll.canScrollHorizontally(1) || actionsScroll.canScrollHorizontally(-1)
+            !scrollable && headerDrag.onTouch(header, event)
+        }
         bubble.setOnTouchListener(DragTouchListener(fromBubble = true))
         bubble.setOnClickListener { expand(animate = true) }
 
@@ -344,6 +352,38 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         deltaButton.setColorFilter(if (showDelta) pinnedTint else iconTint)
         deltaButton.contentDescription = context.getString(
             if (showDelta) R.string.og_event_box_delta_hide else R.string.og_event_box_delta_show
+        )
+    }
+
+    // =========================================================================
+    // Lifecycle filter (filter button)
+    // =========================================================================
+
+    private fun setUpFilterButton() {
+        filterButton.setOnClickListener {
+            viewModel.toggleLifecycleFilter()
+            updateFilterButton()
+            renderEvents(viewModel.events.value)
+            if (!viewModel.isPaused) scrollToLatest(smooth = false)
+            runCatching {
+                Toast.makeText(
+                    context.applicationContext,
+                    if (viewModel.isLifecycleHidden) R.string.og_event_box_filter_on_toast
+                    else R.string.og_event_box_filter_off_toast,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            scheduleAutoShrink()
+        }
+        updateFilterButton()
+    }
+
+    /** Green while screen lifecycle events are hidden, plain white while everything is shown. */
+    private fun updateFilterButton() {
+        val active = viewModel.isLifecycleHidden
+        filterButton.setColorFilter(if (active) pinnedTint else iconTint)
+        filterButton.contentDescription = context.getString(
+            if (active) R.string.og_event_box_filter_show else R.string.og_event_box_filter_hide
         )
     }
 
@@ -401,7 +441,7 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
     }
 
     // =========================================================================
-    // Search, copy and share
+    // Search, pause and copy
     // =========================================================================
 
     /** True while the search field holds focus, i.e. someone may be typing. */
@@ -448,10 +488,6 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
             searchInput.setText("")
             removeCallbacks(applyQueryRunnable)
             applyQueryRunnable.run()
-            scheduleAutoShrink()
-        }
-        shareButton.setOnClickListener {
-            shareVisibleEvents()
             scheduleAutoShrink()
         }
         pauseButton.setOnClickListener {
@@ -584,51 +620,6 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         }
     }
 
-    private fun shareVisibleEvents() {
-        val visible = viewModel.visibleEvents(viewModel.events.value)
-        runCatching {
-            if (visible.isEmpty()) {
-                Toast.makeText(context.applicationContext, R.string.og_event_box_share_empty, Toast.LENGTH_SHORT).show()
-                return
-            }
-            releaseSearchFocus()
-            val json = OGEventBoxExport.logJson(visible)
-            val subject = context.resources.getQuantityString(R.plurals.og_event_box_share_subject, visible.size, visible.size)
-            // Long sessions don't fit in an intent extra (the binder limit is ~1 MB for the whole
-            // transaction), so they go out as a JSON file from the cache instead.
-            val fileUri = if (json.length > MAX_SHARE_TEXT_CHARS) writeExportFile(json) else null
-            val send = Intent(Intent.ACTION_SEND).apply {
-                putExtra(Intent.EXTRA_SUBJECT, subject)
-                if (fileUri != null) {
-                    type = "application/json"
-                    putExtra(Intent.EXTRA_STREAM, fileUri)
-                    clipData = ClipData.newRawUri(subject, fileUri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } else {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, json)
-                }
-            }
-            val chooser = Intent.createChooser(send, context.getString(R.string.og_event_box_share_title))
-            // The overlay window has an application context, which needs a new task.
-            if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(chooser)
-        }
-    }
-
-    /**
-     * Writes [json] to `cache/og_event_box/` (replacing the previous export) and returns a
-     * content URI for it, or null when that fails so the caller falls back to plain text.
-     */
-    private fun writeExportFile(json: String): android.net.Uri? = runCatching {
-        val dir = java.io.File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        val file = java.io.File(dir, "event-box-$stamp.json")
-        file.writeText(json, Charsets.UTF_8)
-        androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}$EXPORT_AUTHORITY_SUFFIX", file)
-    }.getOrNull()
-
     private fun applyLogo() {
         styleBubble()
         applyLogoTo(bubbleIcon)
@@ -757,18 +748,20 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
 
     private fun renderEvents(events: List<OGEventBoxDebugEvent>) {
         val filtering = viewModel.isFiltering
+        // The lifecycle filter narrows the list too, but new entries should still be followed.
+        val narrowed = filtering || viewModel.isLifecycleHidden
         val paused = viewModel.isPaused
         val visible = viewModel.visibleEvents(events)
         val latestIndex = events.lastOrNull()?.index ?: 0
         val words = OGEventBoxQuery.highlightWords(viewModel.query)
 
-        countView.text = if (filtering) {
+        countView.text = if (narrowed) {
             context.getString(R.string.og_event_box_count_filtered, visible.size, events.size)
         } else {
             String.format(Locale.US, "%d", events.size)
         }
         emptyView.isVisible = visible.isEmpty()
-        emptyView.setText(if (events.isNotEmpty() && filtering) R.string.og_event_box_no_match else R.string.og_event_box_empty)
+        emptyView.setText(if (events.isNotEmpty() && narrowed) R.string.og_event_box_no_match else R.string.og_event_box_empty)
         renderDropped()
 
         if (expandedEventIndex != null && visible.none { it.index == expandedEventIndex }) {
@@ -796,6 +789,8 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
                 isLastRow = position == visible.lastIndex,
                 isExpanded = event.index == expandedEventIndex,
                 highlight = words,
+                // Compared with the row above as shown, so search and filter keep it correct.
+                screenHeader = event.screen?.takeIf { it != visible.getOrNull(position - 1)?.screen },
             )
         }
 
@@ -947,39 +942,36 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
 
         // Sizes come from dimens.xml (og_event_box_header_*), the same values the layout uses.
         header.removeAllViews()
+        actions.removeAllViews()
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
-        fun lp(width: Int, height: Int, start: Int = 0, weight: Float = 0f) =
+        fun lp(width: Int, height: Int, start: Int = 0, end: Int = 0, weight: Float = 0f) =
             LinearLayout.LayoutParams(width, height, weight).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 marginStart = start
+                marginEnd = end
             }
-        fun button(start: Int) = lp(headerButtonWidth, headerButtonHeight, start)
-        val spacer = lp(0, 1, weight = 1f)
+
+        // [Delta] [Search] [Pause] [Filter] [Pin] [Clear], reversed when mirrored.
+        val buttons = listOf(deltaButton, searchButton, pauseButton, filterButton, pinButton, clearButton)
+        (if (isRightSide) buttons.asReversed() else buttons).forEachIndexed { position, button ->
+            val gap = if (position == 0) 0 else headerButtonGap
+            actions.addView(button, lp(headerButtonWidth, headerButtonHeight, start = gap))
+        }
+        // The buttons hug the side opposite the logo.
+        actions.gravity = Gravity.CENTER_VERTICAL or (if (isRightSide) Gravity.START else Gravity.END)
 
         if (isRightSide) {
-            // Mirrored for a right-side bubble:
-            // [Clear] [Pin] [Share] [Pause] [Search] [Delta] ---Spacer--- [Count] [Logo]
-            header.addView(clearButton, button(0))
-            header.addView(pinButton, button(headerButtonGap))
-            header.addView(shareButton, button(headerButtonGap))
-            header.addView(pauseButton, button(headerButtonGap))
-            header.addView(searchButton, button(headerButtonGap))
-            header.addView(deltaButton, button(headerButtonGap))
-            header.addView(headerSpacer, spacer)
+            // Mirrored for a right-side bubble: [Buttons] [Count] [Logo]
+            header.addView(actionsScroll, lp(0, wrap, end = headerCountMargin, weight = 1f))
             header.addView(countView, lp(wrap, wrap))
-            header.addView(headerIcon, lp(headerIconSize, headerIconSize, headerCountMargin))
+            header.addView(headerIcon, lp(headerIconSize, headerIconSize, start = headerCountMargin))
         } else {
-            // [Logo] [Count] ---Spacer--- [Delta] [Search] [Pause] [Share] [Pin] [Clear]
+            // [Logo] [Count] [Buttons]
             header.addView(headerIcon, lp(headerIconSize, headerIconSize))
-            header.addView(countView, lp(wrap, wrap, headerCountMargin))
-            header.addView(headerSpacer, spacer)
-            header.addView(deltaButton, button(0))
-            header.addView(searchButton, button(headerButtonGap))
-            header.addView(pauseButton, button(headerButtonGap))
-            header.addView(shareButton, button(headerButtonGap))
-            header.addView(pinButton, button(headerButtonGap))
-            header.addView(clearButton, button(headerButtonGap))
+            header.addView(countView, lp(wrap, wrap, start = headerCountMargin))
+            header.addView(actionsScroll, lp(0, wrap, start = headerCountMargin, weight = 1f))
         }
+        actionsScroll.scrollTo(0, 0)
     }
 
     private fun collapse(animate: Boolean) {
@@ -1758,9 +1750,6 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         private const val DEFAULT_ON_RIGHT_EDGE = true
         private const val DEFAULT_Y_RATIO = 0f
         private val PANEL_ALPHA_STEPS = floatArrayOf(1f, 0.85f, 0.7f, 0.6f)
-        private const val MAX_SHARE_TEXT_CHARS = 100_000
-        private const val EXPORT_DIR = "og_event_box"
-        private const val EXPORT_AUTHORITY_SUFFIX = ".ogeventbox.files"
 
         fun windowParams(activity: Activity): WindowManager.LayoutParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,

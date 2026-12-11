@@ -45,6 +45,13 @@ internal object OGEventBoxQuery {
 
     fun isUserProperty(event: OGEventBoxDebugEvent): Boolean = event.name.startsWith(USER_PROPERTY_PREFIX)
 
+    /**
+     * True when the name mentions onResume, onPause, onBack, onStop or onDestroy, e.g.
+     * `onResume`, `home_on_pause` or `MainActivityOnDestroy`. A lowercase "on" that ends
+     * another word does not count, so `buttonBack` is not a lifecycle event.
+     */
+    fun isScreenLifecycle(event: OGEventBoxDebugEvent): Boolean = LIFECYCLE.containsMatchIn(event.name)
+
     fun matches(event: OGEventBoxDebugEvent, query: String): Boolean = matches(event, parse(query))
 
     fun matches(event: OGEventBoxDebugEvent, terms: List<Term>): Boolean =
@@ -97,6 +104,8 @@ internal object OGEventBoxQuery {
         "event", "events",
         "repeated", "repeat", "duplicate",
     )
+
+    private val LIFECYCLE = Regex("(?:(?<![A-Za-z])[oO][nN]|On)_?(?i:resume|pause|back|stop|destroy)")
 
     private val WHITESPACE = Regex("\\s+")
 }

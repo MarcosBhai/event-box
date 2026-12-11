@@ -26,6 +26,11 @@ data class OGEventBoxDebugEvent @JvmOverloads constructor(
      * within the duplicate window. 1 for a normal event; see `OGEventBoxLog.setDetectDuplicates`.
      */
     val repeatCount: Int = 1,
+    /**
+     * The screen in front when the event fired: the Activity's class name, or the name given to
+     * `OGEventBoxLog.setScreenName`. Null if no screen had been shown yet.
+     */
+    val screen: String? = null,
 ) {
     /** True if this event failed any Firebase limits or required conditions. */
     val hasWarning: Boolean get() = warnings.isNotEmpty()

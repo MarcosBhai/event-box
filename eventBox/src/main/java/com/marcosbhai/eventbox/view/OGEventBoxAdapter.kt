@@ -40,6 +40,8 @@ internal data class OGEventBoxRow(
     val isExpanded: Boolean,
     /** Search words to highlight. */
     val highlight: List<String>,
+    /** Screen name to show above this row because it differs from the row before, else null. */
+    val screenHeader: String? = null,
 )
 
 /**
@@ -81,6 +83,7 @@ internal class OGEventBoxAdapter(
     }
 
     internal class RowHolder(view: View, private val palette: Palette) : RecyclerView.ViewHolder(view) {
+        private val screen: TextView = view.findViewById(R.id.og_event_box_item_screen)
         private val header: View = view.findViewById(R.id.og_event_box_item_header)
         private val stripe: View = view.findViewById(R.id.og_event_box_item_stripe)
         private val text: TextView = view.findViewById(R.id.og_event_box_item_text)
@@ -101,6 +104,12 @@ internal class OGEventBoxAdapter(
             val event = row.event
             val context = itemView.context
             val words = row.highlight
+
+            screen.isVisible = row.screenHeader != null
+            row.screenHeader?.let {
+                screen.text = it
+                screen.contentDescription = context.getString(R.string.og_event_box_screen_description, it)
+            }
 
             text.text = SpannableStringBuilder().apply {
                 append(String.format(Locale.US, "%02d  ", event.index), palette.index)

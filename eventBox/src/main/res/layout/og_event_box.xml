@@ -65,84 +65,102 @@
                 android:textColor="@color/og_event_box_name"
                 android:textSize="12sp" />
 
-            <Space
-                android:id="@+id/og_event_box_spacer"
+            <!--
+                The buttons take the space left of the logo and count, and scroll sideways when
+                a narrow screen cannot fit them all.
+            -->
+            <HorizontalScrollView
+                android:id="@+id/og_event_box_actions_scroll"
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/og_event_box_header_count_margin"
+                android:layout_weight="1"
+                android:fadingEdgeLength="16dp"
+                android:fillViewport="true"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
 
-            <!-- Shows or hides the "+1.2s" time since the previous entry on every row. -->
-            <ImageButton
-                android:id="@+id/og_event_box_delta"
-                android:layout_width="@dimen/og_event_box_header_button_width"
-                android:layout_height="@dimen/og_event_box_header_button_height"
-                android:background="@drawable/og_event_box_button_background_tall"
-                android:contentDescription="@string/og_event_box_delta_hide"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/og_event_box_ic_timer"
-                android:tint="@color/og_event_box_accent" />
+                <LinearLayout
+                    android:id="@+id/og_event_box_actions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="end|center_vertical"
+                    android:orientation="horizontal">
 
-            <ImageButton
-                android:id="@+id/og_event_box_search"
-                android:layout_width="@dimen/og_event_box_header_button_width"
-                android:layout_height="@dimen/og_event_box_header_button_height"
-                android:background="@drawable/og_event_box_button_background_tall"
-                android:contentDescription="@string/og_event_box_search"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/og_event_box_ic_search"
-                android:tint="@color/og_event_box_name" />
+                    <!-- Shows or hides the "+1.2s" time since the previous entry on every row. -->
+                    <ImageButton
+                        android:id="@+id/og_event_box_delta"
+                        android:layout_width="@dimen/og_event_box_header_button_width"
+                        android:layout_height="@dimen/og_event_box_header_button_height"
+                        android:background="@drawable/og_event_box_button_background_tall"
+                        android:contentDescription="@string/og_event_box_delta_hide"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/og_event_box_ic_timer"
+                        android:tint="@color/og_event_box_accent" />
 
-            <!-- Pause and Share live in the header so they work without opening search. -->
-            <ImageButton
-                android:id="@+id/og_event_box_pause"
-                android:layout_width="@dimen/og_event_box_header_button_width"
-                android:layout_height="@dimen/og_event_box_header_button_height"
-                android:background="@drawable/og_event_box_button_background_tall"
-                android:contentDescription="@string/og_event_box_pause"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/og_event_box_ic_pause"
-                android:tint="@color/og_event_box_name" />
+                    <ImageButton
+                        android:id="@+id/og_event_box_search"
+                        android:layout_width="@dimen/og_event_box_header_button_width"
+                        android:layout_height="@dimen/og_event_box_header_button_height"
+                        android:background="@drawable/og_event_box_button_background_tall"
+                        android:contentDescription="@string/og_event_box_search"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/og_event_box_ic_search"
+                        android:tint="@color/og_event_box_name" />
 
-            <ImageButton
-                android:id="@+id/og_event_box_share"
-                android:layout_width="@dimen/og_event_box_header_button_width"
-                android:layout_height="@dimen/og_event_box_header_button_height"
-                android:background="@drawable/og_event_box_button_background_tall"
-                android:contentDescription="@string/og_event_box_share"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/og_event_box_ic_share"
-                android:tint="@color/og_event_box_name" />
+                    <!-- Pause and Filter live in the header so they work without opening search. -->
+                    <ImageButton
+                        android:id="@+id/og_event_box_pause"
+                        android:layout_width="@dimen/og_event_box_header_button_width"
+                        android:layout_height="@dimen/og_event_box_header_button_height"
+                        android:background="@drawable/og_event_box_button_background_tall"
+                        android:contentDescription="@string/og_event_box_pause"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/og_event_box_ic_pause"
+                        android:tint="@color/og_event_box_name" />
 
-            <ImageButton
-                android:id="@+id/og_event_box_pin"
-                android:layout_width="@dimen/og_event_box_header_button_width"
-                android:layout_height="@dimen/og_event_box_header_button_height"
-                android:background="@drawable/og_event_box_button_background_tall"
-                android:contentDescription="@string/og_event_box_auto_shrink_on"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/og_event_box_ic_pin" />
+                    <ImageButton
+                        android:id="@+id/og_event_box_filter"
+                        android:layout_width="@dimen/og_event_box_header_button_width"
+                        android:layout_height="@dimen/og_event_box_header_button_height"
+                        android:background="@drawable/og_event_box_button_background_tall"
+                        android:contentDescription="@string/og_event_box_filter_hide"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/og_event_box_ic_filter"
+                        android:tint="@color/og_event_box_name" />
 
-            <ImageButton
-                android:id="@+id/og_event_box_clear"
-                android:layout_width="@dimen/og_event_box_header_button_width"
-                android:layout_height="@dimen/og_event_box_header_button_height"
-                android:background="@drawable/og_event_box_button_background_tall"
-                android:contentDescription="@string/og_event_box_clear"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="12dp"
-                android:scaleType="fitCenter"
-                android:src="@drawable/og_event_box_ic_delete"
-                android:tint="@color/og_event_box_name" />
+                    <ImageButton
+                        android:id="@+id/og_event_box_pin"
+                        android:layout_width="@dimen/og_event_box_header_button_width"
+                        android:layout_height="@dimen/og_event_box_header_button_height"
+                        android:background="@drawable/og_event_box_button_background_tall"
+                        android:contentDescription="@string/og_event_box_auto_shrink_on"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/og_event_box_ic_pin" />
+
+                    <ImageButton
+                        android:id="@+id/og_event_box_clear"
+                        android:layout_width="@dimen/og_event_box_header_button_width"
+                        android:layout_height="@dimen/og_event_box_header_button_height"
+                        android:background="@drawable/og_event_box_button_background_tall"
+                        android:contentDescription="@string/og_event_box_clear"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/og_event_box_ic_delete"
+                        android:tint="@color/og_event_box_name" />
+                </LinearLayout>
+            </HorizontalScrollView>
         </LinearLayout>
 
         <!-- Search bar, opened from the header's search button. -->

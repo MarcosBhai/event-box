@@ -6,6 +6,7 @@ import android.widget.ImageView
 import androidx.annotation.ColorInt
 import androidx.annotation.DrawableRes
 import com.marcosbhai.eventbox.data.OGEventBoxRepository
+import com.marcosbhai.eventbox.data.OGEventBoxScreenTracker
 import com.marcosbhai.eventbox.model.OGEventBoxBackgroundMode
 import com.marcosbhai.eventbox.model.OGEventBoxDebugEvent
 import com.marcosbhai.eventbox.view.OGEventBoxOverlay
@@ -277,6 +278,19 @@ object OGEventBoxLog {
     @JvmStatic
     fun setUserProperty(name: String, value: String?) {
         OGEventBoxRepository.setUserProperty(name, value)
+    }
+
+    /**
+     * Names the screen in front, for apps where one Activity shows many screens (Fragments,
+     * Compose). Later events carry this name, and the box shows a divider where it changes.
+     *
+     * Without it, events are tagged with the Activity's class name. The name stays with the
+     * current Activity, so call this after `super.onCreate`. Pass `null` to go back to the
+     * class name.
+     */
+    @JvmStatic
+    fun setScreenName(name: String?) {
+        OGEventBoxScreenTracker.setScreenName(name)
     }
 
     /**

@@ -21,18 +21,18 @@
     <string name="og_event_box_no_match">No events match</string>
     <string name="og_event_box_count_filtered">%1$d / %2$d</string>
 
-    <!-- Copy and share. -->
-    <string name="og_event_box_share">Share the visible events</string>
-    <string name="og_event_box_share_title">Share event log</string>
-    <plurals name="og_event_box_share_subject">
-        <item quantity="one">Event Box log (%1$d event)</item>
-        <item quantity="other">Event Box log (%1$d events)</item>
-    </plurals>
-    <string name="og_event_box_share_empty">Nothing to share</string>
+    <!-- Filter button: hides screen lifecycle events. -->
+    <string name="og_event_box_filter_hide">Hide screen lifecycle events</string>
+    <string name="og_event_box_filter_show">Show screen lifecycle events</string>
+    <string name="og_event_box_filter_on_toast">Screen lifecycle events: hidden</string>
+    <string name="og_event_box_filter_off_toast">Screen lifecycle events: shown</string>
+
+    <!-- Copy. -->
     <string name="og_event_box_copied">Event copied</string>
     <string name="og_event_box_copy_label">Event Box event</string>
 
     <!-- Event row. -->
+    <string name="og_event_box_screen_description">Screen %1$s</string>
     <string name="og_event_box_params_title">Parameters:</string>
     <string name="og_event_box_event_name">Event: %1$s</string>
     <string name="og_event_box_no_params">  (no parameters)</string>

@@ -12,7 +12,7 @@ data class OGEventBoxUiState(
     val remainingMinutes: Int = 0,
     /** Text typed into the search bar, or empty. */
     val query: String = "",
-    /** [events] after [query] is applied; equals [events] when the query is empty. */
+    /** [events] after [query] and the lifecycle filter are applied. */
     val visibleEvents: List<OGEventBoxDebugEvent> = events,
     /** True while the search bar is open. */
     val isSearchOpen: Boolean = false,

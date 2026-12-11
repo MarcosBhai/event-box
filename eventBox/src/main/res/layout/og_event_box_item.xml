@@ -10,6 +10,29 @@
     android:paddingEnd="4dp"
     tools:background="@color/og_event_box_surface">
 
+    <!-- Divider naming the screen, on the first row after the screen changes. -->
+    <TextView
+        android:id="@+id/og_event_box_item_screen"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="4dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="2dp"
+        android:background="@drawable/og_event_box_count_background"
+        android:ellipsize="middle"
+        android:maxLines="1"
+        android:paddingStart="10dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="2dp"
+        android:textColor="@color/og_event_box_time"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        tools:text="CheckoutActivity"
+        tools:visibility="visible" />
+
     <LinearLayout
         android:id="@+id/og_event_box_item_header"
         android:layout_width="match_parent"

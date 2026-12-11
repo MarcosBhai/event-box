@@ -2,7 +2,7 @@
 
 All notable changes to Event Box. Install snippets are in the [README](README.md).
 
-## Unreleased
+## 1.0.9
 
 ### Added
 - **Screen names on events.** The list shows a divider with the screen name wherever the screen
@@ -18,6 +18,8 @@ All notable changes to Event Box. Install snippets are in the [README](README.md
 ### Removed
 - **Share button** and the JSON file export behind it, including the library's `FileProvider`.
   Long-pressing a row still copies it as JSON.
+
+No code changes are needed to upgrade from 1.0.8.
 
 ## 1.0.8
 

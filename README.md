@@ -18,8 +18,9 @@ Think of it as **Firebase DebugView on the device itself**: no adb, no USB cable
 - No permissions needed (the background overlay is optional and opt-in).
 - `minSdk 21`, pure Kotlin, works from Java too.
 
-> **New in 1.0.8:** rows for events with parameters get a teal stripe, so you can spot them
-> without expanding each row. See the [changelog](CHANGELOG.md).
+> **New in 1.0.9:** [screen names](#5-name-your-screens-optional) on events, a
+> [lifecycle filter](#6-hide-lifecycle-noise) and header buttons that scroll on small screens. The
+> Share button was removed; long-press a row to copy it. See the [changelog](CHANGELOG.md).
 
 ## Why use Event Box?
 
@@ -92,7 +93,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.github.MarcosBhai:event-box:1.0.8")
+    implementation("com.github.MarcosBhai:event-box:1.0.9")
 }
 ```
 
@@ -121,7 +122,7 @@ maven {
 }
 
 // app/build.gradle.kts
-implementation("com.marcosbhai:event-box:1.0.8")
+implementation("com.marcosbhai:event-box:1.0.9")
 ```
 
 </details>
@@ -132,8 +133,8 @@ Bump the fallback `version` in `eventBox/build.gradle.kts`, the install snippets
 [`CHANGELOG.md`](CHANGELOG.md), then push a version tag:
 
 ```bash
-git tag 1.0.8
-git push origin 1.0.8
+git tag 1.0.9
+git push origin 1.0.9
 ```
 
 - **JitPack** builds the tag the first time someone requests it (or open
@@ -294,18 +295,52 @@ OGEventBoxLog.setPanelResizingEnabled(false)
 OGEventBoxLog.setPanelResizingEnabled(false);
 ```
 
-## Screen names
+## 5. Name your screens (optional)
 
-Events are grouped under the name of the Activity that was in front. If one Activity shows many
-screens (Fragments, Compose), name them when they change:
+The list shows a divider with the screen name wherever the screen changes, so you can see which
+screen fired each event. With one Activity per screen there is nothing to do: the Activity's class
+name is used.
 
+If one Activity shows many screens (Fragments, Compose), set the name when the screen changes:
+
+**Kotlin**
 ```kotlin
-OGEventBoxLog.setScreenName("Cart")
-OGEventBoxLog.setScreenName(null) // back to the Activity's name
+// In a Fragment
+override fun onResume() {
+    super.onResume()
+    OGEventBoxLog.setScreenName("Cart")
+}
+
+// With Compose Navigation
+navController.addOnDestinationChangedListener { _, destination, _ ->
+    OGEventBoxLog.setScreenName(destination.route)
+}
 ```
 
-The name belongs to the current Activity, so call it after `super.onCreate`. If your build is
-obfuscated by R8, Activity names are shortened too; `setScreenName` keeps them readable.
+**Java**
+```java
+OGEventBoxLog.setScreenName("Cart");
+```
+
+- `setScreenName(null)` goes back to the Activity's class name.
+- The name belongs to the current Activity, so call it after `super.onCreate`.
+- If your build is obfuscated by R8, Activity names are shortened too; `setScreenName` keeps them
+  readable.
+
+## 6. Hide lifecycle noise
+
+If you log screen lifecycle events, tap the **Filter** button (funnel icon) in the panel header to
+hide them. Tap it again to show them. Nothing needs to be set up.
+
+It hides events whose **name** contains `onResume`, `onPause`, `onBack`, `onStop` or
+`onDestroy`:
+
+| Event name | With the filter on |
+|---|---|
+| `onResume`, `HomeActivity_onPause`, `main_on_stop`, `onBackPressed` | Hidden |
+| `purchase`, `onCreate`, `buttonBack_click`, `onboarding_start` | Shown |
+
+Hidden events are still recorded, and the count shows `visible / total`.
 
 ## Using the box
 
@@ -410,6 +445,7 @@ Without it, `hasOverlayPermission()` returns `false` and the box behaves as with
 | `OGEventBoxLog.remainingMinutes(context)` | Minutes left (0 when off) |
 | `OGEventBoxLog.events` | The log as `StateFlow<List<OGEventBoxDebugEvent>>` (200 by default) |
 | `OGEventBoxLog.clear()` | Empties the log |
+| `OGEventBoxLog.setScreenName(name)` | Names the current screen for the events that follow (`null` = Activity name) |
 | `OGEventBoxLog.setUserProperty(name, value)` | Records a user property (checked against Firebase limits) |
 | `OGEventBoxLog.log(name, params, source)` | Logs with a source tag, e.g. `"firebase"` (also `OGEventBoxAnalytics.wrap(sink, source = ...)`) |
 | `OGEventBoxLog.setMaxEvents(n)` | Log size, 10..1000 (default 200); `droppedEventCount` tells how many were dropped |

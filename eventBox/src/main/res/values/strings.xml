@@ -32,7 +32,12 @@
     <string name="og_event_box_copy_label">Event Box event</string>
 
     <!-- Event row. -->
-    <string name="og_event_box_screen_description">Screen %1$s</string>
+    <plurals name="og_event_box_screen_description">
+        <item quantity="one">Screen %1$s, %2$d event</item>
+        <item quantity="other">Screen %1$s, %2$d events</item>
+    </plurals>
+    <string name="og_event_box_screen_collapse">Collapse</string>
+    <string name="og_event_box_screen_expand">Expand</string>
     <string name="og_event_box_params_title">Parameters:</string>
     <string name="og_event_box_event_name">Event: %1$s</string>
     <string name="og_event_box_no_params">  (no parameters)</string>
@@ -69,6 +74,11 @@
     <!-- Panel opacity (long-press the panel logo). -->
     <string name="og_event_box_opacity">Panel opacity %1$d%%</string>
     <string name="og_event_box_opacity_action">Change panel transparency</string>
+
+    <!-- Pill shown after the box is dropped on the close target. -->
+    <string name="og_event_box_hidden">Event Box hidden</string>
+    <string name="og_event_box_hidden_shake">Shake the phone to show it again</string>
+    <string name="og_event_box_hidden_show">SHOW</string>
 
     <!-- Undo pill shown after Clear. -->
     <string name="og_event_box_undo">Undo</string>

@@ -140,6 +140,31 @@ object OGEventBoxLog {
 
     @get:JvmStatic
     @set:JvmSynthetic
+    var shakeToShowEnabled: Boolean
+        get() = OGEventBoxRepository.shakeToShowEnabled
+        set(value) {
+            OGEventBoxRepository.shakeToShowEnabled = value
+            OGEventBoxOverlay.sync()
+        }
+
+    /**
+     * True if shaking the phone brings back a box the tester dismissed.
+     */
+    @JvmStatic
+    fun isShakeToShowEnabled(): Boolean = OGEventBoxRepository.shakeToShowEnabled
+
+    /**
+     * Fluent setter for bringing a dismissed box back by shaking the phone. On by default; turn it
+     * off if your app has a shake gesture of its own. The sensor runs only while the box is
+     * dismissed and the app is in front.
+     */
+    @JvmStatic
+    fun setShakeToShowEnabled(enabled: Boolean): OGEventBoxLog = apply {
+        this.shakeToShowEnabled = enabled
+    }
+
+    @get:JvmStatic
+    @set:JvmSynthetic
     var backgroundMode: OGEventBoxBackgroundMode
         get() = OGEventBoxRepository.backgroundMode
         set(value) {
@@ -198,11 +223,14 @@ object OGEventBoxLog {
     val isActiveFlow: StateFlow<Boolean> get() = OGEventBoxRepository.isActiveFlow
 
     /**
-     * Enables or disables debug mode.
+     * Enables or disables debug mode. Enabling it again also brings back a box the tester
+     * dismissed.
      */
     @JvmStatic
     fun setEnabled(context: Context, enabled: Boolean): Boolean {
-        return OGEventBoxRepository.setEnabled(context, enabled)
+        val active = OGEventBoxRepository.setEnabled(context, enabled)
+        if (active) OGEventBoxOverlay.show()
+        return active
     }
 
     /**
@@ -299,7 +327,7 @@ object OGEventBoxLog {
     @JvmStatic
     fun clear() {
         OGEventBoxRepository.clear()
-        OGEventBoxOverlay.viewModel.lastSeenIndex = 0
+        OGEventBoxOverlay.viewModel.onLogCleared()
     }
 
     // =========================================================================

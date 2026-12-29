@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Event Box hidden · SHOW" pill, shown after the box is dropped on the close target. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/og_event_box_header" />
+    <corners android:radius="28dp" />
+</shape>

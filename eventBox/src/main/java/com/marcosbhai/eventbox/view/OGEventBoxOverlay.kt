@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import com.marcosbhai.eventbox.data.OGEventBoxRepository
 import com.marcosbhai.eventbox.data.OGEventBoxScreenTracker
@@ -71,11 +72,88 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
     fun sync() {
         runCatching {
             if (Looper.myLooper() == Looper.getMainLooper()) {
-                if (OGEventBoxRepository.isActive) attach() else detach()
+                syncNow()
             } else {
-                mainHandler.post { if (OGEventBoxRepository.isActive) attach() else detach() }
+                mainHandler.post { syncNow() }
             }
         }
+    }
+
+    private fun syncNow() {
+        if (!OGEventBoxRepository.isActive) {
+            detach()
+            // However the session ended, the next one starts fresh with the panel open.
+            viewModel.resetSessionState()
+        } else if (viewModel.isHidden) {
+            detach()
+        } else {
+            attach()
+        }
+        syncHidden()
+    }
+
+    // =========================================================================
+    // Dismissed box: "SHOW" pill and shake
+    // =========================================================================
+
+    private val hiddenPill = OGEventBoxHiddenPill(onShow = ::show)
+    private val shakeSensor = OGEventBoxShakeSensor(onShake = ::show)
+    private var isPillOffered = false
+    private val endPillRunnable = Runnable {
+        isPillOffered = false
+        hiddenPill.remove()
+    }
+
+    /** Dropped on the close target: takes the box away while the session goes on recording. */
+    private fun hide() {
+        viewModel.hide()
+        isPillOffered = true
+        mainHandler.removeCallbacks(endPillRunnable)
+        mainHandler.postDelayed(endPillRunnable, pillDurationMs())
+        sync()
+    }
+
+    /** Brings a dismissed box back; does nothing while it is showing. Safe from any thread. */
+    fun show() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { show() }
+            return
+        }
+        if (!viewModel.isHidden) return
+        viewModel.show()
+        sync()
+    }
+
+    /** Runs the pill and the shake sensor only while the box is dismissed. */
+    private fun syncHidden() {
+        val hidden = OGEventBoxRepository.isActive && viewModel.isHidden
+        if (!hidden && isPillOffered) {
+            isPillOffered = false
+            mainHandler.removeCallbacks(endPillRunnable)
+        }
+
+        val context = appContext
+        val canShake = context != null && OGEventBoxRepository.shakeToShowEnabled && shakeSensor.isAvailable(context)
+        // No listening in the background: the box could not be seen there and it costs battery.
+        if (hidden && canShake && currentActivity != null) shakeSensor.start(context) else shakeSensor.stop()
+
+        // The pill follows the user to the next Activity until its time is up.
+        val host = if (!isPillOffered) null else when (desiredTarget()) {
+            Target.ACTIVITY -> currentActivity
+            Target.OVERLAY -> context
+            Target.NONE -> null
+        }
+        if (host != null) hiddenPill.show(host, shakeHint = canShake) else hiddenPill.remove()
+    }
+
+    /** Longer for people who asked the system for more time to act on messages. */
+    private fun pillDurationMs(): Long {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return PILL_DURATION_MS
+        val manager = appContext?.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        return manager?.getRecommendedTimeoutMillis(
+            PILL_DURATION_MS.toInt(),
+            AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS,
+        )?.toLong() ?: PILL_DURATION_MS
     }
 
     /** Updates the resizing controls in the active view, if attached. Safe from any thread. */
@@ -127,7 +205,7 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
 
     private fun attachToActivity(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed) return
-        val box = OGEventBoxView(activity, viewModel)
+        val box = OGEventBoxView(activity, viewModel, ::hide)
         val params = OGEventBoxView.windowParams(activity)
         val added = runCatching {
             box.bindWindow(activity.windowManager, params)
@@ -157,7 +235,7 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
     private fun attachOverlay() {
         val context = appContext ?: return
         val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return
-        val box = OGEventBoxView(context, viewModel)
+        val box = OGEventBoxView(context, viewModel, ::hide)
         val params = OGEventBoxView.overlayWindowParams()
         val added = runCatching {
             box.bindWindow(manager, params)
@@ -236,7 +314,7 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
         // is; the activity is only dropped once it finishes or stops (see onActivityStopped).
         if (!activity.isFinishing) return
         currentActivity = null
-        if (OGEventBoxRepository.isActive) sync() else detach()
+        sync()
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = trackScreen(activity)
@@ -250,7 +328,7 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
         if (currentActivity === activity) {
             // Stopped without another Activity taking over (e.g. the app went to the background).
             currentActivity = null
-            if (OGEventBoxRepository.isActive) sync() else detach()
+            sync()
         }
         // Last Activity gone: the app is in the background, so hand over to the overlay if allowed.
         if (startedCount == 0) sync()
@@ -259,7 +337,7 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
     override fun onActivityDestroyed(activity: Activity) {
         if (currentActivity === activity) {
             currentActivity = null
-            if (OGEventBoxRepository.isActive) sync() else detach()
+            sync()
         }
     }
 
@@ -270,4 +348,5 @@ internal object OGEventBoxOverlay : Application.ActivityLifecycleCallbacks {
     }
 
     private const val RAISE_DELAY_MS = 150L
+    private const val PILL_DURATION_MS = 5_000L
 }

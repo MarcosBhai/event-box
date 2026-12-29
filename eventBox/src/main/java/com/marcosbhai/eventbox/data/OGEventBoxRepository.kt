@@ -42,6 +42,10 @@ internal object OGEventBoxRepository {
     @Volatile
     var panelResizingEnabled = true
 
+    /** Whether shaking the phone brings back a box the tester dismissed. */
+    @Volatile
+    var shakeToShowEnabled = true
+
     @Volatile
     var backgroundMode = OGEventBoxBackgroundMode.OFF
 

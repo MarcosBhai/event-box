@@ -78,6 +78,14 @@ public class OGEventBoxJavaInteropTest {
     }
 
     @Test
+    public void testJavaShakeToShowOption() {
+        assertTrue(OGEventBoxLog.isShakeToShowEnabled());
+        OGEventBoxLog.setShakeToShowEnabled(false);
+        assertFalse(OGEventBoxLog.isShakeToShowEnabled());
+        OGEventBoxLog.setShakeToShowEnabled(true);
+    }
+
+    @Test
     public void testJavaResultsAndVerificationApi() {
         OGEventBoxLog.setMaxEvents(300)
             .setDetectDuplicates(false)

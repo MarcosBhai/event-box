@@ -157,7 +157,7 @@ Activity changes: `isCollapsed`, `isPinned`, `anchorX/anchorY`, `lastSeenIndex` 
 8. **Warnings.** Rows with warnings show a ⚠ icon; tapping expands the details with
    `TransitionManager`, one open row at a time (`expandedEventIndex`).
 9. **Close target.** Separate `FLAG_NOT_TOUCHABLE` window revealed while a drag is near the
-   bottom centre. Dropping inside the "over" radius ends the session. `DragTouchListener`
+   bottom centre. Dropping inside the "over" radius hides the box (see "Hidden box"). `DragTouchListener`
    ignores the stray `ACTION_CANCEL` that arrives after the view is removed (`gestureActive`).
 10. **Styling.** `styleBubble()` / `applyLogoTo()` read the `OGEventBoxLog.bubble*` options.
 11. **Coroutines.** On attach a `CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)`
@@ -176,6 +176,16 @@ animation durations, close-target radii).
 
 ---
 
+**Screen groups.** `OGEventBoxGroups` splits the log into one group per screen visit. The adapter
+shows a title row per group and, unless it is collapsed, its event rows. Collapsed groups are
+marked by the log index of their newest entry, which survives a full log dropping old entries.
+
+**Hidden box.** Dropping the box on the close target calls `OGEventBoxOverlay.hide()`: the view is
+detached and `viewModel.isHidden` is set, while the session keeps recording. `syncHidden()` then shows
+`OGEventBoxHiddenPill` for 5 s and runs `OGEventBoxShakeSensor` while an Activity is in front.
+`show()` (pill, shake or `setEnabled(true)`) reopens the panel. The flag is not persisted, so an app
+restart also shows the box.
+
 ## 5. Lifecycle walk-through
 
 ```
@@ -187,7 +197,7 @@ Application.onCreate
 Host gesture
   OGEventBoxLog.setEnabled(ctx, true)
     -> persist expiry -> activate -> isActive=true, expiry timer, overlay.sync()
-    -> attach(): new OGEventBoxView in its own window (collapsed bubble)
+    -> attach(): new OGEventBoxView in its own window (panel open)
 
 During session
   log("x") -> validate -> StateFlow emits -> OGEventBoxView.renderEvents (rows / badge)
@@ -198,7 +208,7 @@ During session
   Drag/drop: settle -> anchor + store position
 
 End of session (any of)
-  close target drop | expiry runnable | setEnabled(false) | install() sees host disabled
+  expiry runnable | setEnabled(false) | install() sees host disabled
     -> disable(): clear store, reset anchor, isActive=false, clear log + validator, detach box
 ```
 

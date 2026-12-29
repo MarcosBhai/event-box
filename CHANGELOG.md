@@ -2,6 +2,28 @@
 
 All notable changes to Event Box. Install snippets are in the [README](README.md).
 
+## 1.1.0
+
+### Added
+- **Collapsible screen groups.** Tap a screen title in the list to hide its events; tap again to
+  show them. The title has an arrow and the number of events in the group. New events on a
+  collapsed screen are still recorded and counted. Each visit to a screen is its own group, also
+  while searching or filtering.
+- **Bring back a dismissed box.** An `Event Box hidden · SHOW` pill stays for 5 seconds after the
+  box is dropped on the close target. After that, shaking the phone brings it back.
+  `OGEventBoxLog.setShakeToShowEnabled(false)` turns the shake off. The sensor needs no permission
+  and runs only while the box is hidden and the app is in front.
+
+### Changed
+- **Dropping the box on the close target hides it** instead of ending the session and erasing the
+  log. Events are still recorded, and `isActive` stays `true`. The session ends when time is up or
+  with `disable()` / `setEnabled(context, false)`. Calling `setEnabled(context, true)` shows a hidden
+  box again.
+- **A session starts with the panel open** instead of the bubble. It still shrinks to the bubble
+  after 6 seconds without touch, unless pinned.
+- **The `+1.2s` times are off by default.** Tap the clock button to show them. A choice already
+  made on the device is kept.
+
 ## 1.0.9
 
 ### Added

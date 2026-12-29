@@ -96,10 +96,10 @@ internal object OGEventBoxStore {
         runCatching { prefs(context).edit { putFloat(KEY_PANEL_ALPHA, alpha) } }
     }
 
-    /** Whether rows show the "+1.2s" time since the previous entry (the header switch). */
+    /** Whether rows show the "+1.2s" time since the previous entry (the header switch). Off by default. */
     fun isDeltaShown(context: Context): Boolean = runCatching {
-        prefs(context).getBoolean(KEY_SHOW_DELTA, true)
-    }.getOrDefault(true)
+        prefs(context).getBoolean(KEY_SHOW_DELTA, false)
+    }.getOrDefault(false)
 
     fun setDeltaShown(context: Context, shown: Boolean) {
         runCatching { prefs(context).edit { putBoolean(KEY_SHOW_DELTA, shown) } }

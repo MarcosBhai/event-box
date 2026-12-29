@@ -14,6 +14,8 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -27,7 +29,18 @@ import java.util.Date
 import java.util.Locale
 
 /** Everything one list row needs; a change in any field re-binds just that row. */
-internal data class OGEventBoxRow(
+internal sealed interface OGEventBoxRow
+
+/** A screen's title; tapping it collapses or expands the events below. */
+internal data class OGEventBoxScreenRow(
+    val screen: String,
+    /** Identifies the group: the log index of its first entry. */
+    val firstIndex: Int,
+    val eventCount: Int,
+    val isCollapsed: Boolean,
+) : OGEventBoxRow
+
+internal data class OGEventBoxEventRow(
     val event: OGEventBoxDebugEvent,
     /** Time since the previous entry in the full log, or null for the first one. */
     val deltaMs: Long?,
@@ -40,9 +53,7 @@ internal data class OGEventBoxRow(
     val isExpanded: Boolean,
     /** Search words to highlight. */
     val highlight: List<String>,
-    /** Screen name to show above this row because it differs from the row before, else null. */
-    val screenHeader: String? = null,
-)
+) : OGEventBoxRow
 
 /**
  * RecyclerView adapter for the event list. [DiffUtil] (keyed on the log index) means a new event
@@ -51,21 +62,30 @@ internal data class OGEventBoxRow(
 internal class OGEventBoxAdapter(
     private val onRowClick: (OGEventBoxDebugEvent) -> Unit,
     private val onRowLongClick: (OGEventBoxDebugEvent) -> Unit,
-) : ListAdapter<OGEventBoxRow, OGEventBoxAdapter.RowHolder>(DIFF) {
+    private val onScreenClick: (OGEventBoxScreenRow) -> Unit,
+) : ListAdapter<OGEventBoxRow, RecyclerView.ViewHolder>(DIFF) {
 
     init {
         setHasStableIds(true)
     }
 
-    override fun getItemId(position: Int): Long = getItem(position).event.index.toLong()
+    override fun getItemId(position: Int): Long = rowId(getItem(position))
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RowHolder {
-        val view = LayoutInflater.from(parent.context).inflate(R.layout.og_event_box_item, parent, false)
-        return RowHolder(view, Palette(parent.context))
+    override fun getItemViewType(position: Int): Int = when (getItem(position)) {
+        is OGEventBoxScreenRow -> R.layout.og_event_box_screen
+        is OGEventBoxEventRow -> R.layout.og_event_box_item
     }
 
-    override fun onBindViewHolder(holder: RowHolder, position: Int) {
-        holder.bind(getItem(position), onRowClick, onRowLongClick)
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val view = LayoutInflater.from(parent.context).inflate(viewType, parent, false)
+        return if (viewType == R.layout.og_event_box_screen) ScreenHolder(view) else RowHolder(view, Palette(parent.context))
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        when (val row = getItem(position)) {
+            is OGEventBoxScreenRow -> (holder as ScreenHolder).bind(row, onScreenClick)
+            is OGEventBoxEventRow -> (holder as RowHolder).bind(row, onRowClick, onRowLongClick)
+        }
     }
 
     /** Colors and formats looked up once per holder rather than on every bind. */
@@ -82,8 +102,33 @@ internal class OGEventBoxAdapter(
         val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
     }
 
+    internal class ScreenHolder(view: View) : RecyclerView.ViewHolder(view) {
+        private val chevron: ImageView = view.findViewById(R.id.og_event_box_screen_chevron)
+        private val name: TextView = view.findViewById(R.id.og_event_box_screen_name)
+        private val count: TextView = view.findViewById(R.id.og_event_box_screen_count)
+
+        fun bind(row: OGEventBoxScreenRow, onClick: (OGEventBoxScreenRow) -> Unit) {
+            val context = itemView.context
+            name.text = row.screen
+            count.text = String.format(Locale.US, "%d", row.eventCount)
+            chevron.rotation = if (row.isCollapsed) -90f else 0f
+            itemView.contentDescription = context.resources.getQuantityString(
+                R.plurals.og_event_box_screen_description, row.eventCount, row.screen, row.eventCount,
+            )
+            itemView.setOnClickListener { onClick(row) }
+            // TalkBack: "double-tap to collapse / expand".
+            ViewCompat.replaceAccessibilityAction(
+                itemView,
+                AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK,
+                context.getString(
+                    if (row.isCollapsed) R.string.og_event_box_screen_expand else R.string.og_event_box_screen_collapse
+                ),
+                null,
+            )
+        }
+    }
+
     internal class RowHolder(view: View, private val palette: Palette) : RecyclerView.ViewHolder(view) {
-        private val screen: TextView = view.findViewById(R.id.og_event_box_item_screen)
         private val header: View = view.findViewById(R.id.og_event_box_item_header)
         private val stripe: View = view.findViewById(R.id.og_event_box_item_stripe)
         private val text: TextView = view.findViewById(R.id.og_event_box_item_text)
@@ -97,19 +142,13 @@ internal class OGEventBoxAdapter(
         private val divider: View = view.findViewById(R.id.og_event_box_item_divider)
 
         fun bind(
-            row: OGEventBoxRow,
+            row: OGEventBoxEventRow,
             onClick: (OGEventBoxDebugEvent) -> Unit,
             onLongClick: (OGEventBoxDebugEvent) -> Unit,
         ) {
             val event = row.event
             val context = itemView.context
             val words = row.highlight
-
-            screen.isVisible = row.screenHeader != null
-            row.screenHeader?.let {
-                screen.text = it
-                screen.contentDescription = context.getString(R.string.og_event_box_screen_description, it)
-            }
 
             text.text = SpannableStringBuilder().apply {
                 append(String.format(Locale.US, "%02d  ", event.index), palette.index)
@@ -221,9 +260,15 @@ internal class OGEventBoxAdapter(
     }
 
     private companion object {
+        /** Event rows use their log index (1 and up), titles the negative of their first entry's. */
+        fun rowId(row: OGEventBoxRow): Long = when (row) {
+            is OGEventBoxScreenRow -> -row.firstIndex.toLong()
+            is OGEventBoxEventRow -> row.event.index.toLong()
+        }
+
         val DIFF = object : DiffUtil.ItemCallback<OGEventBoxRow>() {
             override fun areItemsTheSame(oldItem: OGEventBoxRow, newItem: OGEventBoxRow) =
-                oldItem.event.index == newItem.event.index
+                rowId(oldItem) == rowId(newItem)
 
             override fun areContentsTheSame(oldItem: OGEventBoxRow, newItem: OGEventBoxRow) =
                 runCatching { oldItem == newItem }.getOrDefault(false)

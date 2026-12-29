@@ -43,14 +43,18 @@ class OGEventBoxTest {
     @Test
     fun testViewModelStateOperations() {
         val vm = OGEventBoxViewModel()
-        assertTrue(vm.isCollapsed)
+        assertFalse(vm.isCollapsed) // A session starts with the panel open.
         assertFalse(vm.isPinned)
+
+        vm.collapse()
+        assertTrue(vm.isCollapsed)
 
         vm.expand()
         assertFalse(vm.isCollapsed)
 
         vm.collapse()
-        assertTrue(vm.isCollapsed)
+        vm.resetSessionState()
+        assertFalse(vm.isCollapsed)
 
         val pinned = vm.togglePin()
         assertTrue(pinned)

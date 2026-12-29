@@ -74,7 +74,12 @@ import kotlin.math.roundToInt
  * and dispatches UI events (drag, expand, collapse, clear, pin, and drop-to-close).
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
-internal class OGEventBoxView(context: Context, private val viewModel: OGEventBoxViewModel) : FrameLayout(context) {
+internal class OGEventBoxView(
+    context: Context,
+    private val viewModel: OGEventBoxViewModel,
+    /** The box was dropped on the close target. */
+    private val onDismiss: () -> Unit,
+) : FrameLayout(context) {
 
     private val panel: LinearLayout
     private val header: LinearLayout
@@ -230,6 +235,7 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
                 copyEvent(event)
                 scheduleAutoShrink()
             },
+            onScreenClick = { row -> toggleScreenGroup(row) },
         )
         recycler.layoutManager = layoutManager
         recycler.adapter = adapter
@@ -704,7 +710,13 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         newScope.launch {
             viewModel.events.collect { renderEvents(it) }
         }
-        if (viewModel.isCollapsed) highlightBubble(scheduleFade = true) else scheduleAutoShrink()
+        if (viewModel.isCollapsed) {
+            highlightBubble(scheduleFade = true)
+        } else {
+            // A session starts with the panel open, so expand() may never run before the first use.
+            showGestureTipOnce()
+            scheduleAutoShrink()
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -746,12 +758,14 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         if (!dragInProgress && settleAnimator?.isRunning != true) applyPosition()
     }
 
-    private fun renderEvents(events: List<OGEventBoxDebugEvent>) {
+    /** [keepPosition] leaves the list where it is instead of following the newest entry. */
+    private fun renderEvents(events: List<OGEventBoxDebugEvent>, keepPosition: Boolean = false) {
         val filtering = viewModel.isFiltering
         // The lifecycle filter narrows the list too, but new entries should still be followed.
         val narrowed = filtering || viewModel.isLifecycleHidden
         val paused = viewModel.isPaused
-        val visible = viewModel.visibleEvents(events)
+        val groups = viewModel.screenGroups(events)
+        val visible = groups.flatMap { it.events }
         val latestIndex = events.lastOrNull()?.index ?: 0
         val words = OGEventBoxQuery.highlightWords(viewModel.query)
 
@@ -774,31 +788,44 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
             unseenBelow = 0
             stickToBottom = true
         }
-        val arrived = if (lastRenderedLatestIndex == 0) 0 else visible.count { it.index > lastRenderedLatestIndex }
+        val arrived = if (lastRenderedLatestIndex == 0) 0 else {
+            groups.filterNot { it.isCollapsed }.sumOf { g -> g.events.count { it.index > lastRenderedLatestIndex } }
+        }
         lastRenderedLatestIndex = latestIndex
 
         // Time since the previous entry in the whole log, not the filtered list.
         val previousTime = HashMap<Int, Long>(events.size)
         for (i in 1 until events.size) previousTime[events[i].index] = events[i - 1].timestampMillis
-        val rows = visible.mapIndexed { position, event ->
-            OGEventBoxRow(
-                event = event,
-                deltaMs = previousTime[event.index]?.let { event.timestampMillis - it },
-                showDelta = showDelta,
-                isLatest = event.index == latestIndex,
-                isLastRow = position == visible.lastIndex,
-                isExpanded = event.index == expandedEventIndex,
-                highlight = words,
-                // Compared with the row above as shown, so search and filter keep it correct.
-                screenHeader = event.screen?.takeIf { it != visible.getOrNull(position - 1)?.screen },
-            )
+        val lastVisibleIndex = visible.lastOrNull()?.index
+        val rows = ArrayList<OGEventBoxRow>(visible.size + groups.size)
+        for (group in groups) {
+            if (group.screen != null) {
+                rows += OGEventBoxScreenRow(group.screen, group.firstIndex, group.events.size, group.isCollapsed)
+            }
+            if (group.isCollapsed) continue
+            group.events.mapTo(rows) { event ->
+                OGEventBoxEventRow(
+                    event = event,
+                    deltaMs = previousTime[event.index]?.let { event.timestampMillis - it },
+                    showDelta = showDelta,
+                    isLatest = event.index == latestIndex,
+                    isLastRow = event.index == lastVisibleIndex,
+                    isExpanded = event.index == expandedEventIndex,
+                    highlight = words,
+                )
+            }
         }
 
         // Follow new entries only when the reader is at the bottom and nothing narrows the list.
-        val follow = !viewModel.isCollapsed && stickToBottom && !filtering && !paused
+        val follow = !viewModel.isCollapsed && stickToBottom && !filtering && !paused && !keepPosition
         if (!follow && !paused && arrived > 0 && !stickToBottom) unseenBelow += arrived
         adapter.submitList(rows) {
             if (follow) scrollToLatest(smooth = false)
+            if (keepPosition) recycler.post {
+                stickToBottom = !recycler.canScrollVertically(1)
+                if (stickToBottom) unseenBelow = 0
+                updateJumpPill()
+            }
             updateJumpPill()
         }
 
@@ -818,6 +845,13 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
         }
     }
 
+    /** Tap on a screen title: hide or show its events, keeping the title under the finger. */
+    private fun toggleScreenGroup(row: OGEventBoxScreenRow) {
+        scheduleAutoShrink()
+        viewModel.toggleScreenGroup(row.firstIndex)
+        renderEvents(viewModel.events.value, keepPosition = true)
+    }
+
     private fun toggleExpanded(event: OGEventBoxDebugEvent) {
         scheduleAutoShrink()
         val expanding = expandedEventIndex != event.index
@@ -828,7 +862,7 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
 
     /** Scrolls just enough to show the whole of an expanded row, including its details. */
     private fun revealRow(eventIndex: Int) {
-        val position = adapter.currentList.indexOfFirst { it.event.index == eventIndex }
+        val position = adapter.currentList.indexOfFirst { it is OGEventBoxEventRow && it.event.index == eventIndex }
         if (position < 0) return
         val rowView = layoutManager.findViewByPosition(position)
         if (rowView == null) {
@@ -1132,7 +1166,6 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
     /** The first time the panel ever opens, explain the logo gestures (and the resize handle). */
     private fun showGestureTipOnce() {
         if (OGEventBoxStore.isGestureTipSeen(context)) return
-        OGEventBoxStore.setGestureTipSeen(context)
         tipView.setText(
             if (OGEventBoxLog.isPanelResizingEnabled()) R.string.og_event_box_tip_with_resize
             else R.string.og_event_box_tip
@@ -1144,6 +1177,8 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
 
     private fun hideGestureTip() {
         removeCallbacks(hideTipRunnable)
+        // Marked here, not when shown: a splash screen may take the panel away before it is read.
+        if (tipView.isVisible) OGEventBoxStore.setGestureTipSeen(context)
         tipView.isVisible = false
     }
 
@@ -1341,7 +1376,7 @@ internal class OGEventBoxView(context: Context, private val viewModel: OGEventBo
                             isOverCloseTarget(event.rawX, event.rawY)
                     showCloseTarget(false)
                     if (dropOnClose) {
-                        viewModel.closeTargetDropped()
+                        onDismiss()
                     } else {
                         settle(fromBubble)
                         scheduleAutoShrink()

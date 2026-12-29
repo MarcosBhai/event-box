@@ -18,9 +18,9 @@ Think of it as **Firebase DebugView on the device itself**: no adb, no USB cable
 - No permissions needed (the background overlay is optional and opt-in).
 - `minSdk 21`, pure Kotlin, works from Java too.
 
-> **New in 1.0.9:** [screen names](#5-name-your-screens-optional) on events, a
-> [lifecycle filter](#6-hide-lifecycle-noise) and header buttons that scroll on small screens. The
-> Share button was removed; long-press a row to copy it. See the [changelog](CHANGELOG.md).
+> **New in 1.1.0:** events grouped by screen that collapse on tap, and a dismissed box that comes
+> back with `SHOW` or a [shake](#using-the-box). Dropping the box on the close target now hides it
+> instead of ending the session. See the [changelog](CHANGELOG.md).
 
 ## Why use Event Box?
 
@@ -46,10 +46,13 @@ parameters) are often found only after release.
   the exact reason on tap.
 - **Search**: type `login`, `screen:home`, `firebase`, `is:warning` or `!user_property`.
   Matches are highlighted.
-- **Screen names**: a divider shows which screen fired the events below it.
+- **Screen groups**: events are grouped under the screen that fired them. Tap a screen title to
+  collapse or expand its events.
 - **Lifecycle filter**: one tap hides `onResume`, `onPause`, `onBack`, `onStop` and `onDestroy`
   events; tap again to show them.
 - **Copy**: long-press a row to copy it as JSON.
+- **Hide and bring back**: drop the box on the close target to hide it, then tap `SHOW` or shake
+  the phone to get it back with every event still there.
 - **Undo**: Clear shows a `Cleared N events · UNDO` pill for 4 seconds, so a slip never loses
   the log.
 - **Fast list**: a RecyclerView that only redraws the rows that changed. The log size can be set
@@ -93,7 +96,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.github.MarcosBhai:event-box:1.0.9")
+    implementation("com.github.MarcosBhai:event-box:1.1.0")
 }
 ```
 
@@ -122,7 +125,7 @@ maven {
 }
 
 // app/build.gradle.kts
-implementation("com.marcosbhai:event-box:1.0.9")
+implementation("com.marcosbhai:event-box:1.1.0")
 ```
 
 </details>
@@ -133,8 +136,8 @@ Bump the fallback `version` in `eventBox/build.gradle.kts`, the install snippets
 [`CHANGELOG.md`](CHANGELOG.md), then push a version tag:
 
 ```bash
-git tag 1.0.9
-git push origin 1.0.9
+git tag 1.1.0
+git push origin 1.1.0
 ```
 
 - **JitPack** builds the tag the first time someone requests it (or open
@@ -173,8 +176,9 @@ Setup alone shows nothing. Your app must also switch it on, for example from a h
 OGEventBoxLog.setEnabled(context, true)
 ```
 
-The session then runs for the duration you set, and turns itself off when time is up. The bubble
-comes back if the app is closed and reopened during the session.
+The session then runs for the duration you set, and turns itself off when time is up. It
+starts with the panel open, which shrinks to the bubble after 6 seconds without touch. The box comes
+back if the app is closed and reopened during the session.
 
 ## 4. Log your events
 
@@ -297,9 +301,9 @@ OGEventBoxLog.setPanelResizingEnabled(false);
 
 ## 5. Name your screens (optional)
 
-The list shows a divider with the screen name wherever the screen changes, so you can see which
-screen fired each event. With one Activity per screen there is nothing to do: the Activity's class
-name is used.
+The list shows a title with the screen name wherever the screen changes, so you can see which
+screen fired each event. Tap a title to collapse or expand its events. With one Activity
+per screen there is nothing to do: the Activity's class name is used.
 
 If one Activity shows many screens (Fragments, Compose), set the name when the screen changes:
 
@@ -356,7 +360,7 @@ Hidden events are still recorded, and the count shows `visible / total`.
       it briefly lights up each time the panel opens.
     - **Warning icon**: tap to smoothly expand/collapse Firebase limit warnings.
     - **Clock**: show or hide the `+1.2s` time since the previous event on every row (green
-      while shown). The choice is remembered on the device.
+      while shown). Off by default; the choice is remembered on the device.
     - **Pin**: stops it from auto-shrinking.
     - **Clear** (trash icon): empties the log. A `Cleared N events · UNDO` pill stays for 4
       seconds; tap it to bring the entries back (events logged in the meantime are kept too).
@@ -370,10 +374,17 @@ Hidden events are still recorded, and the count shows `visible / total`.
     - **Filter**: hide screen lifecycle events, i.e. names containing `onResume`, `onPause`,
       `onBack`, `onStop` or `onDestroy` (green while hidden). Tap again to show them. Hidden
       events are still recorded.
+    - **Screen titles**: tap to collapse or expand that screen's events. The number is how many events
+      the group holds; new ones are still counted while it is collapsed.
     - **Rows**: tap to see parameters and warnings, long-press to copy the event as JSON.
       `↓ N new` appears when you have scrolled up and new events arrive.
-- **Close**: drag the box toward the bottom of the screen and drop it on the close target to end
-  the session.
+- **Hide**: drag the box toward the bottom of the screen and drop it on the close target. Events are
+  still recorded while it is hidden. To bring it back:
+    - tap **SHOW** on the pill that appears for 5 seconds, or
+    - **shake the phone** any time while your app is in front, or
+    - turn it on again the way you first did (`setEnabled(context, true)`), or restart the app.
+
+  The session still ends by itself when time is up. To end it now, call `OGEventBoxLog.disable()`.
 
 The header reads `[Logo] [Count] … [Clock] [Search] [Pause] [Filter] [Pin] [Clear]`, mirrored when
 the bubble is on the right edge. On narrow screens the buttons scroll sideways.
@@ -435,6 +446,7 @@ Without it, `hasOverlayPermission()` returns `false` and the box behaves as with
 |---|---|
 | `OGEventBoxLog.setFirebaseChecksEnabled(enabled)` | Enables or disables Firebase limits checks |
 | `OGEventBoxLog.setPanelResizingEnabled(enabled)` | Enables or disables panel height resizing |
+| `OGEventBoxLog.setShakeToShowEnabled(enabled)` | Shake to bring back a hidden box (default on). Turn it off if your app has its own shake gesture |
 | `OGEventBoxLog.setBackgroundMode(mode)` | Keeps the box visible in the background: `OFF`, `AUTO` or `OVERLAY_ONLY` |
 | `OGEventBoxLog.hasOverlayPermission(context)` | Is "Display over other apps" granted? |
 | `OGEventBoxLog.requestOverlayPermission(context)` | Opens the system screen to grant it |

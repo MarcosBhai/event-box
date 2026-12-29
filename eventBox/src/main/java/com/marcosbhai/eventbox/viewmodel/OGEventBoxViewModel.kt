@@ -2,6 +2,8 @@ package com.marcosbhai.eventbox.viewmodel
 
 import android.content.Context
 import com.marcosbhai.eventbox.data.OGEventBoxRepository
+import com.marcosbhai.eventbox.filter.OGEventBoxGroup
+import com.marcosbhai.eventbox.filter.OGEventBoxGroups
 import com.marcosbhai.eventbox.filter.OGEventBoxQuery
 import com.marcosbhai.eventbox.model.OGEventBoxDebugEvent
 import com.marcosbhai.eventbox.model.OGEventBoxPosition
@@ -18,11 +20,16 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
     var anchorX: Float = Float.NaN
     var anchorY: Float = Float.NaN
 
-    private var _isCollapsed: Boolean = true
+    /** A session starts with the panel open; it shrinks to the bubble on its own when unused. */
+    private var _isCollapsed: Boolean = false
     val isCollapsed: Boolean get() = _isCollapsed
 
     private var _isPinned: Boolean = false
     val isPinned: Boolean get() = _isPinned
+
+    private var _isHidden: Boolean = false
+    /** True after the tester dismissed the box: the session goes on recording without it. */
+    val isHidden: Boolean get() = _isHidden
 
     var lastSeenIndex: Int = 0
     var customPanelHeight: Int? = null
@@ -42,10 +49,15 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
     /** True while the list is frozen; the repository keeps recording underneath. */
     val isPaused: Boolean get() = pausedSnapshot != null
 
+    /** Log indexes marking the screen groups the tester collapsed; see [OGEventBoxGroups]. */
+    @Volatile
+    private var collapsedGroups: Set<Int> = emptySet()
+    private var collapsedBeforeClear: Set<Int> = emptySet()
+
     /** True when the search query is hiding some entries. */
     val isFiltering: Boolean get() = _query.isNotBlank()
 
-    private val _uiState = MutableStateFlow(OGEventBoxUiState())
+    private val _uiState = MutableStateFlow(OGEventBoxUiState(isCollapsed = false))
     val uiState: StateFlow<OGEventBoxUiState> = _uiState.asStateFlow()
 
     val events: StateFlow<List<OGEventBoxDebugEvent>> get() = repository.events
@@ -59,13 +71,16 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
     fun resetSessionState() {
         anchorX = Float.NaN
         anchorY = Float.NaN
-        _isCollapsed = true
+        _isCollapsed = false
         _isPinned = false
+        _isHidden = false
         lastSeenIndex = 0
         customPanelHeight = null
         resetSearch()
         pausedSnapshot = null
         _isLifecycleHidden = false
+        collapsedGroups = emptySet()
+        collapsedBeforeClear = emptySet()
         updateUiState()
     }
 
@@ -89,9 +104,15 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
         return _isPinned
     }
 
+    /** Numbering restarts after a clear, so nothing may keep pointing at the old entries. */
+    fun onLogCleared() {
+        lastSeenIndex = 0
+        collapsedGroups = emptySet()
+    }
+
     fun clearEvents() {
         repository.clear()
-        lastSeenIndex = 0
+        onLogCleared()
         resetSearch()
         // A paused list would keep showing the cleared entries, so clearing also resumes.
         pausedSnapshot = null
@@ -101,7 +122,8 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
     /** Clears the log and returns what was removed, for [undoClear]. Call [commitClear] once the undo expires. */
     fun clearEventsUndoable(): OGEventBoxRepository.ClearedLog {
         val cleared = repository.clearUndoable()
-        lastSeenIndex = 0
+        collapsedBeforeClear = collapsedGroups
+        onLogCleared()
         resetSearch()
         pausedSnapshot = null
         updateUiState()
@@ -110,6 +132,7 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
 
     fun undoClear(cleared: OGEventBoxRepository.ClearedLog) {
         repository.restore(cleared)
+        collapsedGroups = collapsedBeforeClear
         lastSeenIndex = repository.events.value.lastOrNull()?.index ?: 0
         updateUiState()
     }
@@ -176,9 +199,31 @@ internal class OGEventBoxViewModel(private val repository: OGEventBoxRepository 
         return if (_isLifecycleHidden) matched.filterNot(OGEventBoxQuery::isScreenLifecycle) else matched
     }
 
-    fun closeTargetDropped() {
-        repository.disable()
-        resetSessionState()
+    /** [visibleEvents] grouped by screen visit, for the list. */
+    fun screenGroups(events: List<OGEventBoxDebugEvent>): List<OGEventBoxGroup> {
+        val all = pausedSnapshot ?: events
+        collapsedGroups = OGEventBoxGroups.refreshMarks(all, collapsedGroups)
+        return OGEventBoxGroups.group(all, visibleEvents(events), collapsedGroups)
+    }
+
+    /** Collapses or expands the screen group that holds the entry [eventIndex]. */
+    fun toggleScreenGroup(eventIndex: Int) {
+        collapsedGroups = OGEventBoxGroups.toggle(pausedSnapshot ?: repository.events.value, collapsedGroups, eventIndex)
+    }
+
+    /** Dismisses the box but keeps the session and the log. */
+    fun hide() {
+        _isHidden = true
+        updateUiState()
+    }
+
+    /** Brings a dismissed box back with the panel open. */
+    fun show() {
+        if (!_isHidden) return
+        _isHidden = false
+        _isCollapsed = false
+        lastSeenIndex = repository.events.value.lastOrNull()?.index ?: 0
+        updateUiState()
     }
 
     fun getSavedPosition(context: Context): OGEventBoxPosition? =
